@@ -39,8 +39,8 @@ Authentication -> Providers -> Google. URL Configuration: Site URL = live site; 
 5. Leaderboard with real results (needs a locked week; first real one is Jan 8).
 
 ## Known gaps / ideas
-- No RTN rankings endpoint found; "top 15" = best season-average team scores from synced meets. Week 1 has no
-  data, so admin picks featured meets. Kayla wanted last season's final rankings used when the new season has none.
+- Rankings come from RTN (`rankings` table, refreshed daily by sync step 2b; last season's final rankings until
+  this season has some). They drive "top 20" for featured meets and the order of team filters and gymnasts.
 - Week-1 over/under lines should come from week 1 of the last 3 seasons (e.g. GitHub dataset
   tmorg46/ncaa_wag_scores); not built.
 - Props are created once per week on the first sync of that week; featured meets aren't recomputed later.

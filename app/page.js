@@ -17,7 +17,7 @@ export default function LineupPage() {
   const [msg, setMsg] = useState('');
   if (!data) return <Header />;
 
-  const { lineup, gymnasts, teams, week } = data;
+  const { lineup, gymnasts, teams, week, ranks = {}, rankSeason } = data;
   const byId = Object.fromEntries(gymnasts.map((g) => [g.id, g]));
   const isAA = ev === 'aa';
   const evName = isAA ? 'AA' : EVENT_NAMES[ev].toLowerCase();
@@ -36,9 +36,15 @@ export default function LineupPage() {
     update(isAA ? { captain_id: null } : { picks: { ...lineup.picks, [ev]: mine.filter((x) => x !== id) } });
   };
 
+  // National rank first (unranked go last), then season average, then name.
+  const rankOn = (kind, id) => ranks[kind]?.[id] ?? Infinity;
   const pool = gymnasts
     .filter((g) => g.competing && !mine.includes(g.id) && (team === 'all' || g.team_id === Number(team)) && g.name.toLowerCase().includes(q.trim().toLowerCase()))
-    .sort((a, b) => (b.avg[ev] ?? 0) - (a.avg[ev] ?? 0));
+    .sort((a, b) => rankOn(ev, a.id) - rankOn(ev, b.id) || (b.avg[ev] ?? 0) - (a.avg[ev] ?? 0) || a.name.localeCompare(b.name));
+  const teamChips = Object.entries(teams)
+    .filter(([id]) => gymnasts.some((g) => g.competing && g.team_id === Number(id)))
+    .sort(([a, an], [b, bn]) => rankOn('team', a) - rankOn('team', b) || an.localeCompare(bn));
+  const rankNote = rankSeason && rankSeason !== week.season ? `${rankSeason} final ranking` : 'national ranking';
   const slots = isAA ? 1 : PICKS_PER_EVENT;
 
   return (
@@ -83,11 +89,11 @@ export default function LineupPage() {
           <label htmlFor="pool-q" className="muted small">Search by name</label>
           <input id="pool-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Camila" autoComplete="off" />
           <div className="chips">
-            {[['all', 'All'], ...Object.entries(teams).filter(([id]) => gymnasts.some((g) => g.competing && g.team_id === Number(id)))].map(([id, name]) => (
+            {[['all', 'All'], ...teamChips].map(([id, name]) => (
               <button key={id} aria-pressed={team === id} onClick={() => setTeam(id)}>{name}</button>
             ))}
           </div>
-          <span className="muted small">Sorted by season average on {evName}</span>
+          <span className="muted small">Sorted by {rankNote} on {evName}, then season average</span>
           <ul className="list">
             {pool.map((g) => (
               <li key={g.id}>

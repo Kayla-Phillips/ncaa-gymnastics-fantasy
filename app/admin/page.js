@@ -58,9 +58,9 @@ export default function AdminPage() {
 
       <section className="card stack">
         <h2>Featured meets</h2>
-        <p className="muted small">Auto-picked when both teams are top 15. Tap to add or remove.</p>
+        <p className="muted small">Auto-picked when every team in the meet is top 20. Tap to add or remove.</p>
         <ul className="list">
-          {meets.filter((m) => m.team_ids.length === 2).map((m) => (
+          {meets.filter((m) => m.team_ids.length >= 2).map((m) => (
             <li key={m.id}>
               <button aria-pressed={!!featured[m.id]} onClick={featured[m.id] ? run('Removed', admin.unfeature).bind(null, featured[m.id].id) : run('Featured', admin.feature).bind(null, week.id, m)}>
                 <span className="grow"><span>{m.team_ids.map((t) => teams[t]).join(' vs ')}</span><span className="small sub">{pt(m.starts_at)}</span></span>

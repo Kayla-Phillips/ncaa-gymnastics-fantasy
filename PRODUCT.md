@@ -26,14 +26,14 @@ A private game among friends, not a public fantasy platform. Personality over po
 ### Weekly lineup
 - Pick 6 gymnasts per event (VT, UB, BB, FX); the top 5 count. Event totals sum to the team score.
 - Open picks: players may pick the same gymnast. Max 2 gymnasts from one school per event.
-- Pick pool: every gymnast on a team competing that week.
+- Pick pool: every gymnast on a team competing that week. Team filters and gymnasts are ordered by national ranking (team, and per event), then season average.
 - 1 AA captain: her AA score is added to the total. She may also appear in event lineups. No AA that week = 0.
 - +0.5 for every 10.0 scored by any gymnast in the lineup, counting or not.
 - A team that competes twice in a week: each gymnast gets her better score per event.
 - Fewer than 6 of your picks compete on an event: empty spots score nothing.
 
 ### Weekly props (+0.25 each)
-- Winner of each featured meet. Featured = both teams ranked in the top 15 (current RTN rankings; before any 2027 rankings exist, last season's final rankings).
+- Winner of each featured meet. Featured = every team in the meet ranked in the top 20, so quads count (current RTN rankings; before any 2027 rankings exist, last season's final rankings). The admin removes any they don't want before lock.
 - Over/under: number of 10s this week; highest team score this week.
 - Lines set automatically: 10s = average of the last 3 weeks, rounded to .5; top team score = last week's top score. Week 1 uses week 1 of the last 3 seasons (historical data, e.g. `tmorg46/ncaa_wag_scores`). Admin may edit before lock.
 
@@ -59,7 +59,7 @@ Group-chat playful for the overall feel (friend avatars, banter lines); clean st
 
 ## Evidence on hand
 - Two prior seasons run on a Google Form + spreadsheet.
-- RTN API endpoints verified: `/yearweeks/{year}`, `/schedule/{year}/{week}` (only returns the current week), `/meetresults/{meet_id}`, `/gymnasts2/{year}/{team_id}`.
+- RTN API endpoints verified: `/yearweeks/{year}`, `/schedule/{year}/{week}` (only returns the current week), `/meetresults/{meet_id}`, `/gymnasts2/{year}/{team_id}`, `/currentweek/{year}`, rankings `/results/{year}/{week}/0/5` (teams) and `/results/{year}/{week}/1/{1-5}` (gymnasts on VT, UB, BB, FX, AA).
 
 ## Product principles
 1. Zero spreadsheet: the site does every calculation.

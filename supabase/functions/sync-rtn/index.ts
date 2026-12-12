@@ -23,6 +23,23 @@ function etToIso(d, t) {
   return new Date(guess.getTime() + (asUtc.getTime() - asEt.getTime())).toISOString();
 }
 
+// RTN's rankings for one season, from its latest ranked week, or null if it has none yet.
+// results/{season}/{week}/0/5 = team rankings; .../1/{1-5} = gymnasts on VT, UB, BB, FX, AA.
+async function fetchRankings(season) {
+  const { week, max } = await get(`currentweek/${season}`);
+  const wk = Number(week) === 100 ? Number(max) : Number(week) - 1; // 100 = season over
+  if (!(wk >= 1)) return null;
+  const teams = (await get(`results/${season}/${wk}/0/5`)).data ?? [];
+  if (!teams.length) return null;
+  const rows = new Map(teams.map((t) => [`team:${t.tid}`, { kind: 'team', id: t.tid, team_id: t.tid, rank: t.rank, season, week: wk }]));
+  for (const [i, kind] of ['vt', 'ub', 'bb', 'fx', 'aa'].entries()) {
+    for (const g of (await get(`results/${season}/${wk}/1/${i + 1}`)).data ?? []) {
+      rows.set(`${kind}:${g.gid}`, { kind, id: g.gid, team_id: g.tid, rank: g.rank, season, week: wk });
+    }
+  }
+  return [...rows.values()];
+}
+
 Deno.serve(async () => {
   // Report what went wrong instead of a bare 500, so the admin page and cron logs say why.
   try { return await sync(); } catch (e) { console.error(e); return Response.json({ ok: false, error: e.message ?? String(e) }, { status: 500 }); }
@@ -50,7 +67,21 @@ async function sync() {
   // so each meet goes in the week its date falls in. One upsert keeps dates and labels current.
   const sched = Object.values(await get(`schedule/${season}/${cur.rtn_week}`)).flatMap((day) => day.meets ?? []);
   const weekOf = (d) => weeks.find((w) => w.starts_on <= d && d <= w.ends_on)?.id ?? null;
-  must(await db.from('meets').upsert(sched.map((m) => ({ id: m.meet_id, week_id: weekOf(m.d), starts_at: etToIso(m.d, m.time), label: `${m.away_teams} at ${m.home_teams}` }))));
+  // Neutral-site meets (e.g. the SFM Collegiate Quad) have no home team; use the meet's name instead.
+  const label = (m) => (m.home_teams ? `${m.away_teams} at ${m.home_teams}` : `${m.meet_desc || 'Meet'}: ${m.away_teams}`);
+  must(await db.from('meets').upsert(sched.map((m) => ({ id: m.meet_id, week_id: weekOf(m.d), starts_at: etToIso(m.d, m.time), label: label(m) }))));
+
+  // 2b. National rankings (team, and each event for gymnasts), refreshed about once a day: 6 requests.
+  // Until this season has rankings, last season's final ones stand in.
+  const lastRank = must(await db.from('rankings').select('synced_at').limit(1).maybeSingle());
+  if (!lastRank || Date.parse(lastRank.synced_at) < now - 20 * HOUR) {
+    const rows = (await fetchRankings(season)) ?? (await fetchRankings(season - 1));
+    if (rows) {
+      must(await db.from('rankings').delete().neq('kind', ''));
+      must(await db.from('rankings').insert(rows));
+      log.push(`rankings: ${rows[0].season} week ${rows[0].week}`);
+    }
+  }
 
   // 3. Results. Fetch a meet when it's new (to learn team ids), while it's live (every run, ~15 min),
   // and once more the next morning for score corrections. That keeps it to a few requests per meet.
@@ -110,12 +141,9 @@ async function sync() {
   // 6. This week's props, created once.
   const seasonMeets = must(await db.from('meets').select('id,week_id,team_scores').in('week_id', weeks.map((w) => w.id)));
   if (!must(await db.from('props').select('id').eq('week_id', cur.id)).length) {
-    // shortcut: "top 15" = season average team score from meets we've synced. No RTN rankings
-    // endpoint found yet; before any 2027 scores exist the admin marks featured meets by hand.
-    const totals = {};
-    for (const m of seasonMeets) for (const [t, s] of Object.entries(m.team_scores ?? {})) (totals[t] ??= []).push(s);
-    const top15 = new Set(Object.entries(totals).map(([t, s]) => [t, s.reduce((a, b) => a + b) / s.length]).sort((a, b) => b[1] - a[1]).slice(0, 15).map(([t]) => Number(t)));
-    const featured = curMeets.filter((m) => m.team_ids.length === 2 && m.team_ids.every((t) => top15.has(t)));
+    // Featured = every team in the meet is ranked top 20 (quads count too).
+    const top20 = new Set(must(await db.from('rankings').select('id').eq('kind', 'team').lte('rank', 20)).map((r) => r.id));
+    const featured = curMeets.filter((m) => m.team_ids.length >= 2 && m.team_ids.every((t) => top20.has(t)));
     const pastWeeks = weeks.filter((w) => w.rtn_week < cur.rtn_week).slice(-3);
     const tensPerWeek = [];
     for (const w of pastWeeks) {

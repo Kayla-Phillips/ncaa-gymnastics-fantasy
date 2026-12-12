@@ -22,7 +22,7 @@ export default function PropsPage() {
     <>
       <Header />
       <div className="row baseline"><h2>Featured meets</h2><span className="muted small">+{PROP_POINTS} each</span></div>
-      {!winners.length && <p className="muted">No featured meets this week. Featured means both teams are in the top 15.</p>}
+      {!winners.length && <p className="muted">No featured meets this week. Featured means every team in the meet is in the top 20.</p>}
       {winners.map((p) => {
         const m = meets.find((x) => x.id === p.meet_id);
         return (
