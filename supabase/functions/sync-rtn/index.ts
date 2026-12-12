@@ -1,5 +1,5 @@
 // Supabase Edge Function: pulls schedule, rosters and scores from Road to Nationals,
-// then settles props and writes weekly results. A cron job calls it every 2 hours
+// then settles props and writes weekly results. A cron job calls it every 15 minutes
 // (see README). Plain JavaScript in a .ts file is fine: Deno runs both.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { bestScores, weeklyScore, rank, placementPoints, overUnder, tensLine } from '../_shared/scoring.js';
@@ -49,13 +49,16 @@ Deno.serve(async () => {
     must(await db.from('meets').upsert({ id: m.meet_id, week_id: cur.id, starts_at: etToIso(m.d, m.time), label: `${m.away_teams} at ${m.home_teams}` }));
   }
 
-  // 3. Results: new meets (to learn team ids) and meets that started in the last 36 hours.
+  // 3. Results. Fetch a meet when it's new (to learn team ids), while it's live (every run, ~15 min),
+  // and once more the next morning for score corrections. That keeps it to a few requests per meet.
   const weekIds = [cur.id, prev?.id].filter(Boolean);
   const meets = must(await db.from('meets').select('*').in('week_id', weekIds));
   const manual = new Set(must(await db.from('scores').select('meet_id,gymnast_id').eq('manual', true)).map((s) => `${s.meet_id}:${s.gymnast_id}`));
   for (const m of meets) {
-    const started = Date.parse(m.starts_at);
-    if (known.has(m.id) && !(started < now && started > now - 36 * HOUR)) continue;
+    const started = Date.parse(m.starts_at), synced = m.synced_at ? Date.parse(m.synced_at) : 0;
+    const live = started < now && now < started + 5 * HOUR;
+    const nextMorning = now > started + 12 * HOUR && now < started + 36 * HOUR && synced < started + 12 * HOUR;
+    if (known.has(m.id) && !live && !nextMorning) continue;
     const res = await get(`meetresults/${m.id}`);
     must(await db.from('teams').upsert(res.teams.map((t) => ({ id: t.tid, name: t.tname }))));
     const rows = res.scores.flat().filter((s) => s?.gid);
@@ -67,7 +70,7 @@ Deno.serve(async () => {
       must(await db.from('scores').upsert(scores));
     }
     const team_scores = Object.fromEntries(res.teams.filter((t) => t.tscore != null).map((t) => [t.tid, Number(t.tscore)]));
-    must(await db.from('meets').update({ team_ids: res.teams.map((t) => t.tid), team_scores }).eq('id', m.id));
+    must(await db.from('meets').update({ team_ids: res.teams.map((t) => t.tid), team_scores, synced_at: new Date().toISOString() }).eq('id', m.id));
     log.push(`meet ${m.id}: ${rows.length} scores`);
   }
 
@@ -82,6 +85,17 @@ Deno.serve(async () => {
   // 5. Lock time = first meet's start, unless the admin already set one.
   const curMeets = must(await db.from('meets').select('*').eq('week_id', cur.id).order('starts_at'));
   if (!cur.lock_at && curMeets[0]) must(await db.from('weeks').update({ lock_at: curMeets[0].starts_at }).eq('id', cur.id));
+
+  // 5b. Anyone without a lineup this week gets a copy of their latest one, so they always score.
+  const lockAt = cur.lock_at ?? curMeets[0]?.starts_at;
+  if (lockAt && now < Date.parse(lockAt)) {
+    const members = must(await db.from('members').select('user_id'));
+    const have = new Set(must(await db.from('lineups').select('user_id').eq('week_id', cur.id)).map((l) => l.user_id));
+    for (const { user_id } of members.filter((m) => !have.has(m.user_id))) {
+      const last = must(await db.from('lineups').select('picks,captain_id').eq('user_id', user_id).lt('week_id', cur.id).order('week_id', { ascending: false }).limit(1).maybeSingle());
+      if (last) must(await db.from('lineups').insert({ user_id, week_id: cur.id, ...last }));
+    }
+  }
 
   // 6. This week's props, created once.
   const seasonMeets = must(await db.from('meets').select('id,week_id,team_scores').in('week_id', weeks.map((w) => w.id)));

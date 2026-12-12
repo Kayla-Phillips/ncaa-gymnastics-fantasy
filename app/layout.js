@@ -9,7 +9,14 @@ import './globals.css';
 const body = DM_Sans({ subsets: ['latin'], variable: '--font-body' });
 const display = Sora({ subsets: ['latin'], weight: ['600', '700'], variable: '--font-display' });
 
-export const metadata = { title: 'Gym fantasy', description: 'Our NCAA women’s gymnastics fantasy league' };
+// The manifest lets phones "install" the site to the home screen, which iPhones require for push.
+const base = process.env.NEXT_PUBLIC_BASE_PATH || '';
+export const metadata = {
+  title: 'Gym fantasy',
+  description: 'Our NCAA women’s gymnastics fantasy league',
+  manifest: `${base}/manifest.webmanifest`,
+  appleWebApp: { capable: true, title: 'Gym fantasy', statusBarStyle: 'default' },
+};
 export const viewport = { width: 'device-width', initialScale: 1, themeColor: '#6D28D9' };
 
 export default function RootLayout({ children }) {

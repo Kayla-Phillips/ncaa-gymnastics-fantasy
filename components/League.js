@@ -29,7 +29,7 @@ export function LeagueProvider({ children }) {
   // Changes save automatically, a moment after the last tap. Whatever is saved at lock counts.
   function update(change) {
     const lineup = { ...data.lineup, ...change };
-    setData({ ...data, lineup });
+    setData({ ...data, lineup, copied: false });
     setStatus('Saving…');
     clearTimeout(timer.current);
     timer.current = setTimeout(() => saveLineup(me, data.week.id, lineup)

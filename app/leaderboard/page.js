@@ -13,7 +13,15 @@ export default function LeaderboardPage() {
   const [open, setOpen] = useState(null);
   const [error, setError] = useState('');
   // useEffect runs after the page first draws: the place to fetch data in a client component.
-  useEffect(() => { loadBoard().then(setBoard).catch((e) => setError(e.message)); }, []);
+  const [updated, setUpdated] = useState(null);
+  // Scores sync from RTN every 15 minutes during meets, so re-check every minute while you watch.
+  // setInterval is plain JS; the returned cleanup function stops it when you leave the page.
+  useEffect(() => {
+    const load = () => loadBoard().then((b) => { setBoard(b); setUpdated(new Date()); }).catch((e) => setError(e.message));
+    load();
+    const id = setInterval(load, 60_000);
+    return () => clearInterval(id);
+  }, []);
 
   if (error) return <><Header title="Leaderboard" /><p className="toast">{error}</p></>;
   if (!board) return <Header title="Leaderboard" />;
@@ -31,6 +39,7 @@ export default function LeaderboardPage() {
       {view === 'week' ? (
         <div className="stack tight">
           <p className="bubble">{banter(board.rows)}</p>
+          {updated && <p className="muted small">Live after lock · checked {updated.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</p>}
           {board.rows.map((r) => (
             <div key={r.user_id} className="card flush">
               <button className="player" aria-expanded={open === r.user_id} onClick={() => setOpen(open === r.user_id ? null : r.user_id)}>
@@ -84,7 +93,8 @@ function Breakdown({ r, best, names }) {
         <>
           <p className="muted small">AA captain: {names[r.lineup.captain_id] ?? 'none'}</p>
           {EVENTS.map((ev) => {
-            const picks = (r.lineup.picks[ev] ?? []).map((id) => ({ id, v: best[id]?.[ev] }));
+            // Highest first; anyone who hasn't competed yet sinks to the bottom.
+            const picks = (r.lineup.picks[ev] ?? []).map((id) => ({ id, v: best[id]?.[ev] })).sort((a, z) => (z.v ?? -1) - (a.v ?? -1));
             // The scores outside the top 5 (and anyone who didn't compete) are dropped.
             const counted = new Set([...picks].filter((p) => p.v != null).sort((a, z) => z.v - a.v).slice(0, COUNTING).map((p) => p.id));
             return (
@@ -92,7 +102,7 @@ function Breakdown({ r, best, names }) {
                 <div className="row"><b>{EVENT_NAMES[ev]}</b><b className="num">{f3(b.events[ev])}</b></div>
                 {picks.map((p) => (
                   <div key={p.id} className={`row small ${counted.has(p.id) ? '' : 'dropped'}`}>
-                    <span>{names[p.id] ?? p.id}</span><span className="num">{p.v != null ? f3(p.v) : 'DNP'}</span>
+                    <span>{names[p.id] ?? p.id}</span><span className="num">{p.v != null ? f3(p.v) : '—'}</span>
                   </div>
                 ))}
               </div>

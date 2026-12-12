@@ -32,21 +32,27 @@ npm test           # scoring rules
 1. Create a free project at supabase.com.
 2. Install the CLI: `brew install supabase/tap/supabase`, then `supabase login` and `supabase link --project-ref <your project ref>`.
 3. Create the tables: `supabase db push`.
-4. Deploy the sync function: `supabase functions deploy sync-rtn`.
-5. Invite the league. In the SQL editor:
-   ```sql
-   insert into invites (email, is_admin) values
-     ('you@gmail.com', true),
-     ('friend@gmail.com', false);
+4. Deploy the functions: `supabase functions deploy sync-rtn` and `supabase functions deploy send-reminders`.
+5. Push notification keys. Run `npx web-push generate-vapid-keys`, then:
+   ```bash
+   supabase secrets set VAPID_PUBLIC_KEY=<public key> VAPID_PRIVATE_KEY=<private key> VAPID_SUBJECT=mailto:<your email>
    ```
-6. Run the sync every 2 hours. In the SQL editor (turn on the `pg_cron` and `pg_net` extensions first, under Database > Extensions):
+   The public key also goes in GitHub (step 3 below). The private key stays only in Supabase.
+6. Invite yourself as admin. In the SQL editor:
    ```sql
-   select cron.schedule('sync-rtn', '0 */2 * * *', $$
-     select net.http_post(
-       url := 'https://<project-ref>.supabase.co/functions/v1/sync-rtn',
-       headers := '{"Authorization": "Bearer <anon key>"}'::jsonb
-     ) $$);
+   insert into invites (email, is_admin) values ('you@gmail.com', true);
    ```
+   Invite everyone else from the Admin page once you've signed in.
+7. Run both functions every 15 minutes. In the SQL editor (turn on the `pg_cron` and `pg_net` extensions first, under Database > Extensions):
+   ```sql
+   select cron.schedule('sync-rtn', '*/15 * * * *', $$
+     select net.http_post(url := 'https://<project-ref>.supabase.co/functions/v1/sync-rtn',
+       headers := '{"Authorization": "Bearer <anon key>"}'::jsonb) $$);
+   select cron.schedule('send-reminders', '*/15 * * * *', $$
+     select net.http_post(url := 'https://<project-ref>.supabase.co/functions/v1/send-reminders',
+       headers := '{"Authorization": "Bearer <anon key>"}'::jsonb) $$);
+   ```
+   The sync only calls RTN for meets that are new, live right now, or due their next-morning correction check, so most runs make few or no requests.
 
 ### 2. Google sign-in
 1. In Google Cloud Console, create an OAuth client (type: Web application). Authorized redirect URI: `https://<project-ref>.supabase.co/auth/v1/callback`.
@@ -55,13 +61,17 @@ npm test           # scoring rules
 
 ### 3. GitHub Pages
 1. Repo Settings > Pages > Source: **GitHub Actions**.
-2. Settings > Secrets and variables > Actions > **Variables**: add `SUPABASE_URL` and `SUPABASE_ANON_KEY` (Supabase: Project Settings > API). They're safe to make public; the database's security rules do the protecting.
+2. Settings > Secrets and variables > Actions > **Variables**: add `SUPABASE_URL`, `SUPABASE_ANON_KEY` (Supabase: Project Settings > API) and `VAPID_PUBLIC_KEY`. All three are safe to make public; the database's security rules do the protecting.
 3. Push to `main`. The site deploys to `https://<your-github-username>.github.io/ncaa-gymnastics-fantasy/`.
 
 For local development with the real backend, copy `.env.example` to `.env.local` and fill it in.
 
+## How a week works
+- When a new week starts, the sync copies everyone's last lineup into it, so nobody ends up with no score. A "picks are open" push goes out.
+- Picks save on every tap. A reminder push goes out 2 hours before lock. Lineups lock when the first meet starts, and the database refuses changes after that.
+- After lock, everyone's lineups are visible on the leaderboard, and scores update about every 15 minutes during meets.
+- The admin page lets you change the lock time, set over/under lines, add or remove featured meets, fix scores (by hand or CSV), run a sync, and invite people.
+
 ## Not built yet
-- Admin page: edit lock time, over/under lines, featured meets, fix a score, CSV upload.
-- Push notifications (picks open, 2 hours before lock).
 - Week 1 history import for over/under lines, and last season's final rankings for featured meets.
 - Real "top 15" rankings: for now, "top 15" means the 15 best season-average team scores among synced meets.
