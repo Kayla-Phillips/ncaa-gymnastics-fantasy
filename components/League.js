@@ -4,7 +4,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { demo, getMe, loadWeek, saveLineup, signIn } from '@/lib/data';
-import { supabase } from '@/lib/supabase';
+import { usePathname } from 'next/navigation';
 
 // React context: one shared copy of "who am I, which week, my lineup" for every page,
 // loaded once in the layout instead of re-fetched on each page like separate HTML files would.
@@ -16,14 +16,15 @@ export function LeagueProvider({ children }) {
   const [data, setData] = useState(null);
   const [status, setStatus] = useState('');
   const timer = useRef();
+  const pathname = usePathname();
 
   useEffect(() => {
     getMe().then(async (m) => {
       setMe(m);
       if (m && !m.notInvited) setData(await loadWeek(m));
     }).catch((e) => setStatus(e.message));
-    const sub = supabase?.auth.onAuthStateChange((evt) => evt === 'SIGNED_IN' && location.reload());
-    return () => sub?.data.subscription.unsubscribe();
+    // No auth listener needed: after Google redirects back, supabase-js reads the session
+    // from the URL before getSession() resolves, so getMe() already sees you signed in.
   }, []);
 
   // Changes save automatically, a moment after the last tap. Whatever is saved at lock counts.
@@ -37,6 +38,8 @@ export function LeagueProvider({ children }) {
       .catch((e) => setStatus(`Not saved: ${e.message}`)), 500);
   }
 
+  // The privacy page must be readable without signing in (Google links to it).
+  if (pathname.startsWith('/privacy')) return children;
   if (me === undefined) return <p className="center">Loading…</p>;
   if (me === null) return (
     <div className="center">
