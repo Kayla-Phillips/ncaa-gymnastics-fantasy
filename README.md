@@ -51,12 +51,12 @@ npm test           # scoring rules
 ### 2. Google sign-in
 1. In Google Cloud Console, create an OAuth client (type: Web application). Authorized redirect URI: `https://<project-ref>.supabase.co/auth/v1/callback`.
 2. In Supabase: Authentication > Providers > Google, paste the client ID and secret.
-3. Authentication > URL Configuration: set Site URL to `https://<your-github-username>.github.io/ncaa-gymanstics-fantasy/` and add `http://localhost:3000/` to the redirect URLs.
+3. Authentication > URL Configuration: set Site URL to `https://<your-github-username>.github.io/ncaa-gymnastics-fantasy/` and add `http://localhost:3000/` to the redirect URLs.
 
 ### 3. GitHub Pages
 1. Repo Settings > Pages > Source: **GitHub Actions**.
 2. Settings > Secrets and variables > Actions > **Variables**: add `SUPABASE_URL` and `SUPABASE_ANON_KEY` (Supabase: Project Settings > API). They're safe to make public; the database's security rules do the protecting.
-3. Push to `main`. The site deploys to `https://<your-github-username>.github.io/ncaa-gymanstics-fantasy/`.
+3. Push to `main`. The site deploys to `https://<your-github-username>.github.io/ncaa-gymnastics-fantasy/`.
 
 For local development with the real backend, copy `.env.example` to `.env.local` and fill it in.
 
