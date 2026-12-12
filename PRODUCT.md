@@ -26,7 +26,7 @@ A private game among friends, not a public fantasy platform. Personality over po
 ### Weekly lineup
 - Pick 6 gymnasts per event (VT, UB, BB, FX); the top 5 count. Event totals sum to the team score.
 - Open picks: players may pick the same gymnast. Max 2 gymnasts from one school per event.
-- Pick pool: every gymnast on a team competing that week. Team filters and gymnasts are ordered by national ranking (team, and per event), then season average.
+- Pick pool: every gymnast on a top-50 team (national team ranking) competing that week. Team filters and gymnasts are ordered by national ranking (team, and per event), then season average.
 - 1 AA captain: her AA score is added to the total. She may also appear in event lineups. No AA that week = 0.
 - +0.5 for every 10.0 scored by any gymnast in the lineup, counting or not.
 - A team that competes twice in a week: each gymnast gets her better score per event.

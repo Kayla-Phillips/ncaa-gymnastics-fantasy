@@ -50,6 +50,15 @@ Deno.serve(async () => {
 async function sync() {
   const db = createClient(Deno.env.get('SUPABASE_URL'), Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'));
   const must = ({ data, error }) => { if (error) throw error; return data; };
+  // Supabase returns at most 1,000 rows per request; a week's scores can pass that, so read them in pages.
+  const all = async (make) => {
+    const rows = [];
+    for (let from = 0; ; from += 1000) {
+      const page = must(await make().range(from, from + 999));
+      rows.push(...page);
+      if (page.length < 1000) return rows;
+    }
+  };
   const now = Date.now();
   const season = seasonFor(new Date());
   const log = [];
@@ -150,7 +159,7 @@ async function sync() {
     const tensPerWeek = [];
     for (const w of pastWeeks) {
       const ids = seasonMeets.filter((m) => m.week_id === w.id).map((m) => m.id);
-      const s = ids.length ? must(await db.from('scores').select('vt,ub,bb,fx').in('meet_id', ids)) : [];
+      const s = ids.length ? await all(() => db.from('scores').select('vt,ub,bb,fx').in('meet_id', ids).order('meet_id').order('gymnast_id')) : [];
       if (s.length) tensPerWeek.push(s.reduce((n, r) => n + ['vt', 'ub', 'bb', 'fx'].filter((e) => Number(r[e]) === 10).length, 0));
     }
     const lastTop = Math.max(0, ...seasonMeets.filter((m) => m.week_id === prev?.id).flatMap((m) => Object.values(m.team_scores ?? {})));
@@ -166,7 +175,7 @@ async function sync() {
   // 7. Settle props and write results for weeks that have locked.
   for (const w of [prev, cur].filter((x) => x?.lock_at && Date.parse(x.lock_at) <= now)) {
     const wMeets = must(await db.from('meets').select('*').eq('week_id', w.id));
-    const scoreRows = wMeets.length ? must(await db.from('scores').select('*').in('meet_id', wMeets.map((m) => m.id))) : [];
+    const scoreRows = wMeets.length ? await all(() => db.from('scores').select('*').in('meet_id', wMeets.map((m) => m.id)).order('meet_id').order('gymnast_id')) : [];
     const props = must(await db.from('props').select('*').eq('week_id', w.id));
     const weekOver = now > Date.parse(`${w.ends_on}T23:59:59-08:00`);
     for (const p of props) {

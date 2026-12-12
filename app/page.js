@@ -38,11 +38,14 @@ export default function LineupPage() {
 
   // National rank first (unranked go last), then season average, then name.
   const rankOn = (kind, id) => ranks[kind]?.[id] ?? Infinity;
+  // Only the top 50 teams are pickable (no team rankings loaded = no limit).
+  const TOP_TEAMS = 50;
+  const pickable = (teamId) => !ranks.team || rankOn('team', teamId) <= TOP_TEAMS;
   const pool = gymnasts
-    .filter((g) => g.competing && !mine.includes(g.id) && (team === 'all' || g.team_id === Number(team)) && g.name.toLowerCase().includes(q.trim().toLowerCase()))
+    .filter((g) => g.competing && pickable(g.team_id) && !mine.includes(g.id) && (team === 'all' || g.team_id === Number(team)) && g.name.toLowerCase().includes(q.trim().toLowerCase()))
     .sort((a, b) => rankOn(ev, a.id) - rankOn(ev, b.id) || (b.avg[ev] ?? 0) - (a.avg[ev] ?? 0) || a.name.localeCompare(b.name));
   const teamChips = Object.entries(teams)
-    .filter(([id]) => gymnasts.some((g) => g.competing && g.team_id === Number(id)))
+    .filter(([id]) => pickable(id) && gymnasts.some((g) => g.competing && g.team_id === Number(id)))
     .sort(([a, an], [b, bn]) => rankOn('team', a) - rankOn('team', b) || an.localeCompare(bn));
   const rankNote = rankSeason && rankSeason !== week.season ? `${rankSeason} final ranking` : 'national ranking';
   const slots = isAA ? 1 : PICKS_PER_EVENT;
@@ -85,7 +88,7 @@ export default function LineupPage() {
 
       {!week.locked && (
         <section className="stack">
-          <div className="row baseline"><h2>{isAA ? 'Pick your captain' : 'Add gymnasts'}</h2><span className="muted small">teams competing this week</span></div>
+          <div className="row baseline"><h2>{isAA ? 'Pick your captain' : 'Add gymnasts'}</h2><span className="muted small">top {TOP_TEAMS} teams competing this week</span></div>
           <label htmlFor="pool-q" className="muted small">Search by name</label>
           <input id="pool-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Camila" autoComplete="off" />
           <div className="chips">
