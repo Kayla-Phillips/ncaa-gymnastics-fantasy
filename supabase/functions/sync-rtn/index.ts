@@ -1,0 +1,141 @@
+// Supabase Edge Function: pulls schedule, rosters and scores from Road to Nationals,
+// then settles props and writes weekly results. A cron job calls it every 2 hours
+// (see README). Plain JavaScript in a .ts file is fine: Deno runs both.
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import { bestScores, weeklyScore, rank, placementPoints, overUnder, tensLine } from '../_shared/scoring.js';
+
+const RTN = 'https://www.roadtonationals.com/api/women';
+const HOUR = 3600e3;
+const get = async (path) => {
+  const r = await fetch(`${RTN}/${path}`, { headers: { 'User-Agent': 'friends-fantasy-league (a few requests per meet)' } });
+  if (!r.ok) throw new Error(`RTN ${path}: ${r.status}`);
+  return r.json();
+};
+const num = (v) => (v == null || v === '' ? null : Number(v));
+const seasonFor = (d) => (d.getUTCMonth() >= 7 ? d.getUTCFullYear() + 1 : d.getUTCFullYear());
+const addDays = (iso, n) => new Date(Date.parse(iso) + n * 864e5).toISOString().slice(0, 10);
+
+// RTN lists start times in Eastern time. Convert '2027-01-08' + '19:00:00' ET to UTC.
+function etToIso(d, t) {
+  const guess = new Date(`${d}T${t || '19:00:00'}Z`);
+  const asEt = new Date(guess.toLocaleString('en-US', { timeZone: 'America/New_York' }));
+  const asUtc = new Date(guess.toLocaleString('en-US', { timeZone: 'UTC' }));
+  return new Date(guess.getTime() + (asUtc.getTime() - asEt.getTime())).toISOString();
+}
+
+Deno.serve(async () => {
+  const db = createClient(Deno.env.get('SUPABASE_URL'), Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'));
+  const must = ({ data, error }) => { if (error) throw error; return data; };
+  const now = Date.now();
+  const season = seasonFor(new Date());
+  const log = [];
+
+  // 1. Weeks. RTN's `date` is the Monday after the week ends.
+  const rtnWeeks = await get(`yearweeks/${season}`);
+  must(await db.from('weeks').upsert(
+    rtnWeeks.map((w) => ({ season, rtn_week: w.wk, starts_on: addDays(w.date, -7), ends_on: addDays(w.date, -1) })),
+    { onConflict: 'season,rtn_week', ignoreDuplicates: false },
+  ));
+  const weeks = must(await db.from('weeks').select('*').eq('season', season).order('rtn_week'));
+  const cur = weeks.find((w) => w.rtn_week === rtnWeeks.find((x) => x.current)?.wk);
+  if (!cur) return Response.json({ ok: true, note: 'no current week (off season)' });
+  const prev = weeks.find((w) => w.rtn_week === cur.rtn_week - 1);
+
+  // 2. This week's meets. RTN's schedule endpoint only returns the current week.
+  const sched = Object.values(await get(`schedule/${season}/${cur.rtn_week}`)).flatMap((day) => day.meets ?? []);
+  const known = new Set(must(await db.from('meets').select('id').in('id', sched.map((m) => m.meet_id))).map((m) => m.id));
+  for (const m of sched) {
+    if (known.has(m.meet_id)) continue;
+    must(await db.from('meets').upsert({ id: m.meet_id, week_id: cur.id, starts_at: etToIso(m.d, m.time), label: `${m.away_teams} at ${m.home_teams}` }));
+  }
+
+  // 3. Results: new meets (to learn team ids) and meets that started in the last 36 hours.
+  const weekIds = [cur.id, prev?.id].filter(Boolean);
+  const meets = must(await db.from('meets').select('*').in('week_id', weekIds));
+  const manual = new Set(must(await db.from('scores').select('meet_id,gymnast_id').eq('manual', true)).map((s) => `${s.meet_id}:${s.gymnast_id}`));
+  for (const m of meets) {
+    const started = Date.parse(m.starts_at);
+    if (known.has(m.id) && !(started < now && started > now - 36 * HOUR)) continue;
+    const res = await get(`meetresults/${m.id}`);
+    must(await db.from('teams').upsert(res.teams.map((t) => ({ id: t.tid, name: t.tname }))));
+    const rows = res.scores.flat().filter((s) => s?.gid);
+    if (rows.length) {
+      must(await db.from('gymnasts').upsert(rows.map((s) => ({ id: s.gid, team_id: s.team_id, first_name: s.first_name, last_name: s.last_name, season }))));
+      const scores = rows
+        .map((s) => ({ meet_id: m.id, gymnast_id: s.gid, vt: num(s.vault), ub: num(s.bars), bb: num(s.beam), fx: num(s.floor), aa: num(s.all_around) }))
+        .filter((s) => !manual.has(`${s.meet_id}:${s.gymnast_id}`));
+      must(await db.from('scores').upsert(scores));
+    }
+    const team_scores = Object.fromEntries(res.teams.filter((t) => t.tscore != null).map((t) => [t.tid, Number(t.tscore)]));
+    must(await db.from('meets').update({ team_ids: res.teams.map((t) => t.tid), team_scores }).eq('id', m.id));
+    log.push(`meet ${m.id}: ${rows.length} scores`);
+  }
+
+  // 4. Rosters, once per team per season, so the pick list exists before meets happen.
+  const teamIds = [...new Set(must(await db.from('meets').select('team_ids').eq('week_id', cur.id)).flatMap((m) => m.team_ids))];
+  const haveRoster = new Set(must(await db.from('gymnasts').select('team_id').eq('season', season).in('team_id', teamIds)).map((g) => g.team_id));
+  for (const tid of teamIds.filter((t) => !haveRoster.has(t))) {
+    const { gymnasts } = await get(`gymnasts2/${season}/${tid}`);
+    if (gymnasts?.length) must(await db.from('gymnasts').upsert(gymnasts.map((g) => ({ id: g.id, team_id: tid, first_name: g.fname, last_name: g.lname, season }))));
+  }
+
+  // 5. Lock time = first meet's start, unless the admin already set one.
+  const curMeets = must(await db.from('meets').select('*').eq('week_id', cur.id).order('starts_at'));
+  if (!cur.lock_at && curMeets[0]) must(await db.from('weeks').update({ lock_at: curMeets[0].starts_at }).eq('id', cur.id));
+
+  // 6. This week's props, created once.
+  const seasonMeets = must(await db.from('meets').select('id,week_id,team_scores').in('week_id', weeks.map((w) => w.id)));
+  if (!must(await db.from('props').select('id').eq('week_id', cur.id)).length) {
+    // shortcut: "top 15" = season average team score from meets we've synced. No RTN rankings
+    // endpoint found yet; before any 2027 scores exist the admin marks featured meets by hand.
+    const totals = {};
+    for (const m of seasonMeets) for (const [t, s] of Object.entries(m.team_scores ?? {})) (totals[t] ??= []).push(s);
+    const top15 = new Set(Object.entries(totals).map(([t, s]) => [t, s.reduce((a, b) => a + b) / s.length]).sort((a, b) => b[1] - a[1]).slice(0, 15).map(([t]) => Number(t)));
+    const featured = curMeets.filter((m) => m.team_ids.length === 2 && m.team_ids.every((t) => top15.has(t)));
+    const pastWeeks = weeks.filter((w) => w.rtn_week < cur.rtn_week).slice(-3);
+    const tensPerWeek = [];
+    for (const w of pastWeeks) {
+      const ids = seasonMeets.filter((m) => m.week_id === w.id).map((m) => m.id);
+      const s = ids.length ? must(await db.from('scores').select('vt,ub,bb,fx').in('meet_id', ids)) : [];
+      if (s.length) tensPerWeek.push(s.reduce((n, r) => n + ['vt', 'ub', 'bb', 'fx'].filter((e) => Number(r[e]) === 10).length, 0));
+    }
+    const lastTop = Math.max(0, ...seasonMeets.filter((m) => m.week_id === prev?.id).flatMap((m) => Object.values(m.team_scores ?? {})));
+    must(await db.from('props').insert([
+      ...featured.map((m) => ({ week_id: cur.id, kind: 'meet_winner', meet_id: m.id, label: m.label })),
+      // Week 1 has no history: lines stay empty until the admin fills them (or the history import runs).
+      { week_id: cur.id, kind: 'over_under', stat: 'tens', label: 'Number of 10s this week', line: tensLine(tensPerWeek) },
+      { week_id: cur.id, kind: 'over_under', stat: 'top_team_score', label: 'Highest team score this week', line: lastTop || null },
+    ]));
+    log.push(`props: ${featured.length} featured meets`);
+  }
+
+  // 7. Settle props and write results for weeks that have locked.
+  for (const w of [prev, cur].filter((x) => x?.lock_at && Date.parse(x.lock_at) <= now)) {
+    const wMeets = must(await db.from('meets').select('*').eq('week_id', w.id));
+    const scoreRows = wMeets.length ? must(await db.from('scores').select('*').in('meet_id', wMeets.map((m) => m.id))) : [];
+    const props = must(await db.from('props').select('*').eq('week_id', w.id));
+    const weekOver = now > Date.parse(`${w.ends_on}T23:59:59-08:00`);
+    for (const p of props) {
+      let answer = null;
+      const m = wMeets.find((x) => x.id === p.meet_id);
+      if (p.kind === 'meet_winner' && m && Object.keys(m.team_scores ?? {}).length === m.team_ids.length) {
+        answer = Object.entries(m.team_scores).sort((a, b) => b[1] - a[1])[0][0];
+      } else if (p.kind === 'over_under' && weekOver) {
+        const actual = p.stat === 'tens'
+          ? scoreRows.reduce((n, r) => n + ['vt', 'ub', 'bb', 'fx'].filter((e) => Number(r[e]) === 10).length, 0)
+          : Math.max(...wMeets.flatMap((x) => Object.values(x.team_scores ?? {})));
+        answer = overUnder(actual, p.line);
+      }
+      if (answer !== p.answer) { p.answer = answer; must(await db.from('props').update({ answer }).eq('id', p.id)); }
+    }
+    const lineups = must(await db.from('lineups').select('*').eq('week_id', w.id));
+    const best = bestScores(scoreRows);
+    const ranked = rank(lineups.map((l) => ({ user_id: l.user_id, s: weeklyScore(l, best, props) })).map((x) => ({ ...x, total: x.s.total })), 'total');
+    if (ranked.length) must(await db.from('results').upsert(ranked.map((r) => ({
+      user_id: r.user_id, week_id: w.id, breakdown: r.s, total: r.total, place: r.place, points: placementPoints(r.place, ranked.length),
+    }))));
+    log.push(`week ${w.rtn_week}: ${ranked.length} results`);
+  }
+
+  return Response.json({ ok: true, log });
+});
