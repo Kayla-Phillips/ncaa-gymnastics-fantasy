@@ -13,14 +13,18 @@ export default function AdminPage() {
   const { me } = useLeague();
   const [a, setA] = useState(null);
   const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false); // true while an action saves, so a second tap does nothing
   const reload = () => admin.load().then(setA).catch((e) => setMsg(e.message));
   useEffect(() => { if (!demo && me.is_admin) reload(); }, [me]);
 
   // Wrap every admin action: run it, show what happened, refresh the page's data.
   const run = (label, fn) => async (...args) => {
+    if (busy) return;
+    setBusy(true);
     setMsg(`${label}…`);
     try { const out = await fn(...args); setMsg(typeof out === 'string' ? out : `${label}: done`); await reload(); }
     catch (e) { setMsg(`${label} failed: ${e.message}`); }
+    finally { setBusy(false); }
   };
 
   if (!me.is_admin) return <><Header title="Admin" /><p className="muted">Only the league admin can see this page.</p></>;
@@ -62,7 +66,7 @@ export default function AdminPage() {
         <ul className="list">
           {meets.filter((m) => m.team_ids.length >= 2).map((m) => (
             <li key={m.id}>
-              <button aria-pressed={!!featured[m.id]} onClick={featured[m.id] ? run('Removed', admin.unfeature).bind(null, featured[m.id].id) : run('Featured', admin.feature).bind(null, week.id, m)}>
+              <button aria-pressed={!!featured[m.id]} disabled={busy} onClick={featured[m.id] ? run('Removed', admin.unfeature).bind(null, featured[m.id].id) : run('Featured', admin.feature).bind(null, week.id, m)}>
                 <span className="grow"><span>{m.team_ids.map((t) => teams[t]).join(' vs ')}</span><span className="small sub">{pt(m.starts_at)}</span></span>
               </button>
             </li>
