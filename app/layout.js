@@ -17,7 +17,7 @@ export const metadata = {
   manifest: `${base}/manifest.webmanifest`,
   appleWebApp: { capable: true, title: 'Gym fantasy', statusBarStyle: 'default' },
 };
-export const viewport = { width: 'device-width', initialScale: 1, themeColor: '#6D28D9' };
+export const viewport = { width: 'device-width', initialScale: 1, themeColor: '#4C1D95' };
 
 export default function RootLayout({ children }) {
   return (
