@@ -59,7 +59,7 @@ Group-chat playful for the overall feel (friend avatars, banter lines); clean st
 
 ## Evidence on hand
 - Two prior seasons run on a Google Form + spreadsheet.
-- RTN API endpoints verified: `/yearweeks/{year}`, `/schedule/{year}/{week}` (only returns the current week), `/meetresults/{meet_id}`, `/gymnasts2/{year}/{team_id}`, `/currentweek/{year}`, rankings `/results/{year}/{week}/0/5` (teams) and `/results/{year}/{week}/1/{1-5}` (gymnasts on VT, UB, BB, FX, AA).
+- RTN API endpoints verified: `/yearweeks/{year}`, `/schedule/{year}/{week}` (only returns the current week), `/meetresults/{meet_id}`, `/gymnasts2/{year}/{team_id}`, `/currentweek/{year}`, rankings `/results/{year}/{week}/0/5` (teams) and `/results/{year}/{week}/1/{1-5}` (gymnasts on VT, UB, BB, FX, AA), `/finalresults/{year}` (final team ranking after the postseason).
 
 ## Product principles
 1. Zero spreadsheet: the site does every calculation.

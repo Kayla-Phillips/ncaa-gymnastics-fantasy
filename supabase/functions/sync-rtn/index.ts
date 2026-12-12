@@ -29,7 +29,9 @@ async function fetchRankings(season) {
   const { week, max } = await get(`currentweek/${season}`);
   const wk = Number(week) === 100 ? Number(max) : Number(week) - 1; // 100 = season over
   if (!(wk >= 1)) return null;
-  const teams = (await get(`results/${season}/${wk}/0/5`)).data ?? [];
+  // A finished season's teams use RTN's Final ranking (postseason finish), not the last regular-season week.
+  const final = Number(week) === 100 ? ((await get(`finalresults/${season}`)).data ?? []).map((t) => ({ tid: t.team_id, rank: parseInt(t.rank, 10) })) : [];
+  const teams = final.length ? final : (await get(`results/${season}/${wk}/0/5`)).data ?? [];
   if (!teams.length) return null;
   const rows = new Map(teams.map((t) => [`team:${t.tid}`, { kind: 'team', id: t.tid, team_id: t.tid, rank: t.rank, season, week: wk }]));
   for (const [i, kind] of ['vt', 'ub', 'bb', 'fx', 'aa'].entries()) {
