@@ -24,6 +24,11 @@ function etToIso(d, t) {
 }
 
 Deno.serve(async () => {
+  // Report what went wrong instead of a bare 500, so the admin page and cron logs say why.
+  try { return await sync(); } catch (e) { console.error(e); return Response.json({ ok: false, error: e.message ?? String(e) }, { status: 500 }); }
+});
+
+async function sync() {
   const db = createClient(Deno.env.get('SUPABASE_URL'), Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'));
   const must = ({ data, error }) => { if (error) throw error; return data; };
   const now = Date.now();
@@ -41,16 +46,16 @@ Deno.serve(async () => {
   if (!cur) return Response.json({ ok: true, note: 'no current week (off season)' });
   const prev = weeks.find((w) => w.rtn_week === cur.rtn_week - 1);
 
-  // 2. This week's meets. RTN's schedule endpoint only returns the current week.
+  // 2. The season's meets. RTN's schedule endpoint returns the whole season whatever week you ask for,
+  // so each meet goes in the week its date falls in. One upsert keeps dates and labels current.
   const sched = Object.values(await get(`schedule/${season}/${cur.rtn_week}`)).flatMap((day) => day.meets ?? []);
-  const known = new Set(must(await db.from('meets').select('id').in('id', sched.map((m) => m.meet_id))).map((m) => m.id));
-  for (const m of sched) {
-    if (known.has(m.meet_id)) continue;
-    must(await db.from('meets').upsert({ id: m.meet_id, week_id: cur.id, starts_at: etToIso(m.d, m.time), label: `${m.away_teams} at ${m.home_teams}` }));
-  }
+  const weekOf = (d) => weeks.find((w) => w.starts_on <= d && d <= w.ends_on)?.id ?? null;
+  must(await db.from('meets').upsert(sched.map((m) => ({ id: m.meet_id, week_id: weekOf(m.d), starts_at: etToIso(m.d, m.time), label: `${m.away_teams} at ${m.home_teams}` }))));
 
   // 3. Results. Fetch a meet when it's new (to learn team ids), while it's live (every run, ~15 min),
   // and once more the next morning for score corrections. That keeps it to a few requests per meet.
+  // shortcut: cap RTN calls per run so one run stays inside Edge Function limits; the next run (15 min) picks up the rest.
+  let budget = 12, rosterBudget = 15;
   const weekIds = [cur.id, prev?.id].filter(Boolean);
   const meets = must(await db.from('meets').select('*').in('week_id', weekIds));
   const manual = new Set(must(await db.from('scores').select('meet_id,gymnast_id').eq('manual', true)).map((s) => `${s.meet_id}:${s.gymnast_id}`));
@@ -58,7 +63,8 @@ Deno.serve(async () => {
     const started = Date.parse(m.starts_at), synced = m.synced_at ? Date.parse(m.synced_at) : 0;
     const live = started < now && now < started + 5 * HOUR;
     const nextMorning = now > started + 12 * HOUR && now < started + 36 * HOUR && synced < started + 12 * HOUR;
-    if (known.has(m.id) && !live && !nextMorning) continue;
+    if (m.synced_at && !live && !nextMorning) continue; // never fetched yet = needs team ids
+    if (budget-- <= 0) { log.push('more meets next run'); break; }
     const res = await get(`meetresults/${m.id}`);
     must(await db.from('teams').upsert(res.teams.map((t) => ({ id: t.tid, name: t.tname }))));
     const rows = res.scores.flat().filter((s) => s?.gid);
@@ -74,12 +80,16 @@ Deno.serve(async () => {
     log.push(`meet ${m.id}: ${rows.length} scores`);
   }
 
-  // 4. Rosters, once per team per season, so the pick list exists before meets happen.
+  // 4. Rosters, so the pick list exists before meets happen. Re-checked weekly (rosters change,
+  // and some teams post theirs late).
   const teamIds = [...new Set(must(await db.from('meets').select('team_ids').eq('week_id', cur.id)).flatMap((m) => m.team_ids))];
-  const haveRoster = new Set(must(await db.from('gymnasts').select('team_id').eq('season', season).in('team_id', teamIds)).map((g) => g.team_id));
-  for (const tid of teamIds.filter((t) => !haveRoster.has(t))) {
-    const { gymnasts } = await get(`gymnasts2/${season}/${tid}`);
-    if (gymnasts?.length) must(await db.from('gymnasts').upsert(gymnasts.map((g) => ({ id: g.id, team_id: tid, first_name: g.fname, last_name: g.lname, season }))));
+  const stale = must(await db.from('teams').select('id,roster_synced_at').in('id', teamIds))
+    .filter((t) => !t.roster_synced_at || Date.parse(t.roster_synced_at) < now - 7 * 24 * HOUR);
+  for (const t of stale) {
+    if (rosterBudget-- <= 0) { log.push('more rosters next run'); break; }
+    const { gymnasts } = await get(`gymnasts2/${season}/${t.id}`);
+    if (gymnasts?.length) must(await db.from('gymnasts').upsert(gymnasts.map((g) => ({ id: g.id, team_id: t.id, first_name: g.fname, last_name: g.lname, season }))));
+    must(await db.from('teams').update({ roster_synced_at: new Date().toISOString() }).eq('id', t.id));
   }
 
   // 5. Lock time = first meet's start, unless the admin already set one.
@@ -152,4 +162,4 @@ Deno.serve(async () => {
   }
 
   return Response.json({ ok: true, log });
-});
+}
