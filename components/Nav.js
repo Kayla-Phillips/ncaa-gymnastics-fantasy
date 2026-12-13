@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 // so the layout (and the data loaded in it) stays put. It also adds basePath for you.
 const TABS = [
   ['/', 'Lineup', 'M4 6h16M4 12h16M4 18h10'],
-  ['/props/', 'Props', 'M9 11l3 3 8-8M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9'],
+  ['/predictions/', 'Predictions', 'M9 11l3 3 8-8M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9'],
   ['/leaderboard/', 'Leaderboard', 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3'],
 ];
 

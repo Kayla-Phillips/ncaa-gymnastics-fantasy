@@ -4,7 +4,7 @@ import Header, { pt } from '@/components/Header';
 import { useLeague } from '@/components/League';
 import { PROP_POINTS } from '@/supabase/functions/_shared/scoring.js';
 
-export default function PropsPage() {
+export default function PredictionsPage() {
   const { data, update } = useLeague();
   if (!data) return <Header />;
   const { lineup, props, meets, teams, week } = data;

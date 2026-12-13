@@ -43,7 +43,7 @@ export function LeagueProvider({ children }) {
   if (me === undefined) return <p className="center">Loading…</p>;
   if (me === null) return (
     <div className="center">
-      <h1>Gym fantasy</h1>
+      <h1>Gym Fantasy</h1>
       <p>Sign in with the Google account you were invited with.</p>
       <button className="primary" onClick={signIn}>Sign in with Google</button>
     </div>

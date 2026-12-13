@@ -12,10 +12,10 @@ const display = Sora({ subsets: ['latin'], weight: ['600', '700'], variable: '--
 // The manifest lets phones "install" the site to the home screen, which iPhones require for push.
 const base = process.env.NEXT_PUBLIC_BASE_PATH || '';
 export const metadata = {
-  title: 'Gym fantasy',
+  title: 'Gym Fantasy',
   description: 'Our NCAA women’s gymnastics fantasy league',
   manifest: `${base}/manifest.webmanifest`,
-  appleWebApp: { capable: true, title: 'Gym fantasy', statusBarStyle: 'default' },
+  appleWebApp: { capable: true, title: 'Gym Fantasy', statusBarStyle: 'default' },
 };
 export const viewport = { width: 'device-width', initialScale: 1, themeColor: '#4C1D95' };
 

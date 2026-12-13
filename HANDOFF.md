@@ -22,7 +22,7 @@ Season 2027 weeks; all 386 meets assigned to weeks by date; week 1 = 26 meets, l
 
 ## In progress: Google sign-in (Kayla is doing this)
 Google Cloud project "Gym fantasy" -> Google Auth Platform. Publishing needs the Branding page:
-- App name: Gym fantasy; support email: her Gmail; no logo (a logo triggers Google verification)
+- App name: Gym Fantasy; support email: her Gmail; no logo (a logo triggers Google verification)
 - Application home page: https://kayla-phillips.github.io/ncaa-gymnastics-fantasy/
 - Privacy policy: https://kayla-phillips.github.io/ncaa-gymnastics-fantasy/privacy/ (public page, added this session)
 - Authorized domains: `kayla-phillips.github.io` and `ayvkerizeuwijnhhqdwv.supabase.co`

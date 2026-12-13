@@ -1,11 +1,11 @@
 // Public page (no sign-in) so Google's OAuth branding form has a privacy policy link.
-export const metadata = { title: 'Privacy · Gym fantasy' };
+export const metadata = { title: 'Privacy · Gym Fantasy' };
 
 export default function Privacy() {
   return (
     <article className="stack" style={{ paddingTop: 24 }}>
       <h1>Privacy</h1>
-      <p>Gym fantasy is a private fantasy league for a small group of friends. It isn&apos;t a business and has no ads.</p>
+      <p>Gym Fantasy is a private fantasy league for a small group of friends. It isn&apos;t a business and has no ads.</p>
       <h2>What we store</h2>
       <p>When you sign in with Google we receive your name and email address. We store those, your weekly lineups and prop answers, and, if you turn on reminders, a push notification address for your browser.</p>
       <h2>How it&apos;s used</h2>

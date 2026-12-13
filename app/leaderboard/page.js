@@ -86,7 +86,7 @@ function Breakdown({ r, best, names }) {
   return (
     <div className="breakdown">
       <table>
-        <thead><tr><th>Team</th><th>AA</th><th>10s</th><th>Props</th></tr></thead>
+        <thead><tr><th>Team</th><th>AA</th><th>10s</th><th>Predictions</th></tr></thead>
         <tbody><tr><td>{f3(b.team)}</td><td>{b.aa ? f3(b.aa) : '0 (no AA)'}</td><td>+{b.tenBonus.toFixed(2)}</td><td>+{b.propPoints.toFixed(2)}</td></tr></tbody>
       </table>
       {r.lineup ? (
