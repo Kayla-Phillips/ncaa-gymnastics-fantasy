@@ -155,11 +155,11 @@ function Invites({ invites, members, run }) {
         {invites.map((i) => (
           <li key={i.email} className="row pad">
             <span className="grow small">{i.email}{i.is_admin && ' · admin'}</span>
-            {!i.is_admin && <button className="secondary" onClick={() => run('Removed invite', admin.uninvite)(i.email)}>Remove</button>}
+            {!i.is_admin && <button className="secondary" onClick={() => confirm(`Remove ${i.email}? If they've joined, their lineups and results are deleted too.`) && run('Removed', admin.uninvite)(i.email)}>Remove</button>}
           </li>
         ))}
       </ul>
-      <p className="muted small">They sign in with that Google account and join automatically.</p>
+      <p className="muted small">No email is sent: send them the link. They sign in with that Google account and join, even if they tried before you invited them.</p>
     </section>
   );
 }
